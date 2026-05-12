@@ -1,6 +1,6 @@
-@Search_API_HostAddress = http://localhost:5045
+@Search_API_HostAddress = http://localhost:5045/api
 
-GET {{Search_API_HostAddress}}/weatherforecast/
+GET {{Search_API_HostAddress}}/Search?city=Tirana
 Accept: application/json
 
 ###
