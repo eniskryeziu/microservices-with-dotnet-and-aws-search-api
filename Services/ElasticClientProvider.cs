@@ -1,6 +1,7 @@
 using Nest;
 using Microsoft.Extensions.Options;
 using Search_API.Models;
+using Search_API.Interfaces;
 
 namespace Search_API.Services
 {

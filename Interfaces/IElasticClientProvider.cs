@@ -1,6 +1,6 @@
 using Nest;
 
-namespace Search_API.Services
+namespace Search_API.Interfaces
 {
     public interface IElasticClientProvider
     {

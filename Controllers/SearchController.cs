@@ -1,6 +1,12 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Nest;
+using Polly;
+using Polly.CircuitBreaker;
+using Search_API.Interfaces;
 using Search_API.Models;
 using Search_API.Services;
 
@@ -11,68 +17,35 @@ namespace Search_API.Controllers
     public class SearchController : ControllerBase
     {
         private readonly IElasticClientProvider _elasticProvider;
+        private readonly ISearchService _searchService;
+        private static readonly AsyncCircuitBreakerPolicy _circuitBreakerPolicy = Polly.Policy.Handle<Exception>().CircuitBreakerAsync(3, TimeSpan.FromSeconds(30));
 
-        public SearchController(IElasticClientProvider elasticProvider)
+        public SearchController(IElasticClientProvider elasticProvider, ISearchService searchService)
         {
             _elasticProvider = elasticProvider;
+            _searchService = searchService;
         }
 
         [HttpGet("all")]
-        public async Task<IActionResult> GetAll()
-        {
-            var client = _elasticProvider.Client;
-
-            var result = await client.SearchAsync<Hotel>(s => s
-                .Query(q => q.MatchAll())
-                .Size(10000)
-            );
-
-            if (!result.IsValid)
-            {
-                return StatusCode(500, result.OriginalException.Message);
-            }
-
-            return Ok(result.Documents);
-        }
+        public async Task<IActionResult> GetAll() => await _searchService.GetAll();
 
         [HttpGet]
         public async Task<IActionResult> Search(string? city, int? rating)
         {
-            var client = _elasticProvider.Client;
-            Console.WriteLine("Search parameters - City: {0}, Rating: {1}", city, rating);
-            rating ??= 10;
-
-            ISearchResponse<Hotel> result;
-
-            if (city is null)
+            try
             {
-                result = await client.SearchAsync<Hotel>(s => s
-                    .Query(q =>
-                        q.MatchAll() &&
-                        q.Range(p => p.Field(f => f.Rating).GreaterThanOrEquals(rating))
-                    )
-                );
+                var actionResult = await _circuitBreakerPolicy.ExecuteAsync(async () =>
+                {
+                    return await _searchService.Search(city, rating);
+                });
+
+                return actionResult;
             }
-            else
+            catch (BrokenCircuitException)
             {
-                result = await client.SearchAsync<Hotel>(s => s
-                   .Query(q =>
-                       q.Prefix(p => p.Field(f => f.City).Value(city ?? string.Empty).CaseInsensitive()) &&
-                       q.Range(p => p.Field(f => f.Rating).GreaterThanOrEquals(rating))
-                   )
-                );
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, "Search service is currently unavailable. Please try again later.");
             }
 
-            if (!result.IsValid)
-            {
-                Console.WriteLine(result.OriginalException.Message);
-
-                return StatusCode(
-                    StatusCodes.Status500InternalServerError,
-                    result.OriginalException.Message);
-            }
-
-            return Ok(result.Hits.Select(x => x.Source).ToList());
         }
     }
 }

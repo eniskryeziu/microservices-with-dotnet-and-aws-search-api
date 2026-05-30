@@ -1,4 +1,5 @@
 using Scalar.AspNetCore;
+using Search_API.Interfaces;
 using Search_API.Models;
 using Search_API.Services;
 
@@ -13,6 +14,20 @@ builder.Services.AddOpenApi();
 // Bind ElasticSearch settings and register provider
 builder.Services.Configure<ElasticSearchSettings>(builder.Configuration.GetSection("ElasticSearch"));
 builder.Services.AddSingleton<IElasticClientProvider, ElasticClientProvider>();
+builder.Services.AddScoped<ISearchService, SearchService>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy
+            .WithOrigins(
+                "http://localhost:5173"
+            )
+            .AllowAnyHeader()
+            .AllowAnyMethod();
+    });
+});
 
 var app = builder.Build();
 
@@ -24,6 +39,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseCors("AllowFrontend");
 
 app.UseAuthorization();
 
